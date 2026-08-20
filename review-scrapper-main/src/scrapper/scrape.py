@@ -37,6 +37,7 @@ class ScrapeReviews:
         
         # Start a new Chrome browser session
         self.driver = webdriver.Chrome(options=options)
+        self.driver.set_page_load_timeout(25)
         # Hide webdriver flag from pages to make headless behave more like a real user
         try:
             self.driver.execute_cdp_cmd(
@@ -125,25 +126,22 @@ class ScrapeReviews:
             raise CustomException(e, sys)
         
     def scroll_to_load_reviews(self):
-        # Change the window size to load more data
         self.driver.set_window_size(1920, 1080)  # Example window size, adjust as needed
-
-        # Get the initial height of the page
         last_height = self.driver.execute_script("return document.body.scrollHeight")
-        
-        # Scroll in smaller increments, waiting between scrolls
-        while True:
-            # Scroll down by a small amount
+        unchanged_rounds = 0
+
+        # Reviews are lazy-loaded. Bound the work so a blocked page cannot hang the app.
+        for _ in range(10):
             self.driver.execute_script("window.scrollBy(0, 1000);")
-            time.sleep(3)  # Adjust this delay if needed
-            
+            time.sleep(0.8)
             # Calculate the new height after scrolling
             new_height = self.driver.execute_script("return document.body.scrollHeight")
-            
-            # Break the loop if no new content is loaded after scrolling
             if new_height == last_height:
-                break
-            
+                unchanged_rounds += 1
+                if unchanged_rounds >= 2:
+                    break
+            else:
+                unchanged_rounds = 0
             # Update the last height for the next iteration
             last_height = new_height
 
@@ -216,6 +214,8 @@ class ScrapeReviews:
                     "Product Name",
                     "Over_All_Rating",
                     "Price",
+                    "Product Link",
+                    "Product Image",
                     "Date",
                     "Rating",
                     "Name",

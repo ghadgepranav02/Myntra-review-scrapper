@@ -9,7 +9,18 @@ from src.exception import CustomException
 
 class DashboardGenerator:
     def __init__(self, data):
-        self.data = data
+        self.data = data.copy()
+        required_columns = {
+            'Product Name': 'Unknown product',
+            'Over_All_Rating': 0,
+            'Price': 0,
+            'Rating': 0,
+            'Comment': '',
+            'Date': '',
+        }
+        for column, default in required_columns.items():
+            if column not in self.data.columns:
+                self.data[column] = default
 
     def compute_sentiment(self, text: str) -> float:
         # Simple lexicon-based sentiment scoring (lightweight)
@@ -31,10 +42,14 @@ class DashboardGenerator:
         # Convert 'Over_All_Rating' and 'Price' columns to numeric
         self.data['Over_All_Rating'] = pd.to_numeric(self.data['Over_All_Rating'], errors='coerce')
         self.data['Price'] = pd.to_numeric(
-            self.data['Price'].apply(lambda x: x.replace("₹", "")),
+            self.data['Price'].astype(str).str.replace(r'[^0-9.]', '', regex=True),
             errors='coerce')
 
         self.data["Rating"] = pd.to_numeric(self.data['Rating'], errors='coerce')
+
+        if self.data.empty:
+            st.warning('There are no review rows available for analysis.')
+            return
 
         # Summary pie chart of average ratings by product
         product_ratings = self.data.groupby('Product Name', as_index=False)['Over_All_Rating'].mean().dropna()
@@ -52,11 +67,8 @@ class DashboardGenerator:
         fig_bar.update_yaxes(title='Average Price')
         st.plotly_chart(fig_bar)
 
-        # Show recommendations at top based on rating and number of reviews
-        try:
-            self.display_recommendations()
-        except Exception:
-            pass
+        # Show the three highest-scoring distinct products.
+        self.display_recommendations(top_n=3)
 
     def display_product_sections(self):
         st.header('Product Sections')
@@ -113,9 +125,15 @@ class DashboardGenerator:
         st.header('Recommended Products')
         # Prefer grouping by Product Link if available to ensure unique products
         df = self.data.copy()
+        if 'Product Image' not in df.columns:
+            df['Product Image'] = None
         # Normalize product link values
         if 'Product Link' in df.columns:
-            df['Product Link'] = df['Product Link'].fillna('').apply(lambda x: x if x.startswith('http') else (('https://www.myntra.com' + x) if x.startswith('/') else x))
+            df['Product Link'] = df['Product Link'].fillna('').astype(str).apply(
+                lambda x: x if x.startswith('http') else (
+                    ('https://www.myntra.com' + x) if x.startswith('/') else x
+                )
+            )
             group_key = 'Product Link'
         else:
             # fallback: normalize product name
@@ -139,9 +157,12 @@ class DashboardGenerator:
             w = 1.0
             if dateparser is not None:
                 try:
-                    d = dateparser.parse(r.get('Date'))
+                    date_value = r.get('Date')
+                    d = dateparser.parse(str(date_value))
                     import datetime
-                    days = (datetime.datetime.now() - d).days
+                    if d.tzinfo is not None:
+                        d = d.replace(tzinfo=None)
+                    days = max(0, (datetime.datetime.now() - d).days)
                     w = 1.0 / (1.0 + days / 365.0)
                 except Exception:
                     w = 1.0
@@ -150,7 +171,7 @@ class DashboardGenerator:
         extras = df.apply(lambda row: compute_extra(row), axis=1)
         df = pd.concat([df.reset_index(drop=True), extras.reset_index(drop=True)], axis=1)
 
-        agg = df.groupby(group_key).agg(
+        agg = df.groupby(group_key, dropna=False).agg(
             product_name=('Product Name', 'first'),
             avg_rating=('Over_All_Rating', 'mean'),
             avg_price=('Price', 'mean'),
@@ -167,6 +188,10 @@ class DashboardGenerator:
         agg['score'] = agg['avg_rating'] * np.log1p(agg['count_reviews']) * (1 + agg['avg_sentiment']) * agg['avg_recency']
 
         agg = agg.sort_values('score', ascending=False).head(top_n)
+
+        if agg.empty:
+            st.info('No products were available for recommendations.')
+            return
 
         cols = st.columns(len(agg)) if len(agg) > 0 else []
         for idx, row in agg.reset_index(drop=True).iterrows():

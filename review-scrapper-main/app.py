@@ -10,7 +10,8 @@ st.set_page_config(
 )
 
 st.title("Myntra Review Scrapper")
-st.session_state["data"] = False
+if "data" not in st.session_state:
+    st.session_state["data"] = False
 
 
 def form_input():
@@ -40,6 +41,7 @@ def form_input():
 
             # signal the analysis page to load this product
             st.session_state[SESSION_PRODUCT_KEY] = product
+            st.session_state['__analysis_df__'] = scrapped_data
             st.session_state['__load_analysis__'] = True
             st.success(stored_msg + " Go to Generate Analysis to view recommendations.")
             st.markdown("[Open Generate Analysis](/generate_analysis)")
