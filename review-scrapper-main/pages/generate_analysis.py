@@ -14,7 +14,25 @@ def create_analysis_page(review_data: pd.DataFrame):
         st.info("No review data is available for this product.")
         return
 
-    st.dataframe(review_data, use_container_width=True)
+    st.markdown("""
+    <style>
+    .analysis-kicker { color: #9aa4b2; font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .35rem; }
+    .analysis-title { color: #f4f7fb; font-size: 2.15rem; font-weight: 750; line-height: 1.1; margin: 0; }
+    .analysis-subtitle { color: #9aa4b2; margin: .55rem 0 1.5rem; }
+    [data-testid="stMetric"] { background: #171b23; border: 1px solid #2a303b; border-radius: 10px; padding: 1rem 1.1rem; }
+    [data-testid="stMetricLabel"] { color: #9aa4b2; }
+    [data-testid="stMetricValue"] { color: #f4f7fb; }
+    div[data-testid="stExpander"] { border: 1px solid #2a303b; border-radius: 10px; }
+    .section-label { color: #f4f7fb; font-size: 1.25rem; font-weight: 700; margin: 1.8rem 0 .8rem; }
+    </style>
+    <div class="analysis-kicker">Myntra review intelligence</div>
+    <h1 class="analysis-title">Product analysis</h1>
+    <p class="analysis-subtitle">A concise view of customer sentiment, pricing, and review patterns.</p>
+    """, unsafe_allow_html=True)
+
+    with st.expander(f"View source reviews ({len(review_data):,} rows)"):
+        st.dataframe(review_data, use_container_width=True, height=280, hide_index=True)
+
     st.session_state["__analysis_requested__"] = True
     dashboard = DashboardGenerator(review_data)
     dashboard.display_general_info()
@@ -35,10 +53,8 @@ try:
             readable = [c.replace('_', ' ') for c in collections]
             choice = st.selectbox('Available products', ['--select--'] + readable)
             if choice and choice != '--select--':
-                if st.button('Load Analysis'):
-                    # set session and signal load
-                    st.session_state[SESSION_PRODUCT_KEY] = choice.replace(' ', '_')
-                    st.session_state['__load_analysis__'] = True
+                st.session_state[SESSION_PRODUCT_KEY] = choice.replace(' ', '_')
+                st.session_state['__load_analysis__'] = True
         except Exception:
             # If DB listing failed, offer local upload or use project data.csv
             st.markdown("Could not list collections from DB — working offline.")

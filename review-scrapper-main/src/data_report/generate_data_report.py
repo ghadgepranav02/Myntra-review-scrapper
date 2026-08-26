@@ -37,8 +37,6 @@ class DashboardGenerator:
         return (p - n) / (p + n)
 
     def display_general_info(self):
-        st.header('General Information')
-
         # Convert 'Over_All_Rating' and 'Price' columns to numeric
         self.data['Over_All_Rating'] = pd.to_numeric(self.data['Over_All_Rating'], errors='coerce')
         self.data['Price'] = pd.to_numeric(
@@ -51,44 +49,79 @@ class DashboardGenerator:
             st.warning('There are no review rows available for analysis.')
             return
 
-        # Summary pie chart of average ratings by product
+        product_count = self.data['Product Name'].nunique()
+        average_rating = self.data['Rating'].mean()
+        positive_share = (self.data['Rating'] >= 4).mean() * 100
+        st.markdown('<div class="section-label">At a glance</div>', unsafe_allow_html=True)
+        metric_columns = st.columns(4)
+        metric_columns[0].metric('Products tracked', f'{product_count:,}')
+        metric_columns[1].metric('Reviews analyzed', f'{len(self.data):,}')
+        metric_columns[2].metric('Average rating', f'{average_rating:.1f} / 5' if pd.notna(average_rating) else 'N/A')
+        metric_columns[3].metric('Positive reviews', f'{positive_share:.0f}%')
+
         product_ratings = self.data.groupby('Product Name', as_index=False)['Over_All_Rating'].mean().dropna()
-
-        fig_pie = px.pie(product_ratings, values='Over_All_Rating', names='Product Name',
-                         title='Average Ratings by Product')
-        st.plotly_chart(fig_pie)
-
-        # Bar chart comparing average prices of different products with different colors
         avg_prices = self.data.groupby('Product Name', as_index=False)['Price'].mean().dropna()
-        fig_bar = px.bar(avg_prices, x='Product Name', y='Price', color='Product Name',
-                         title='Average Price Comparison Between Products',
-                         color_discrete_sequence=px.colors.qualitative.Bold)
-        fig_bar.update_xaxes(title='Product Name')
-        fig_bar.update_yaxes(title='Average Price')
-        st.plotly_chart(fig_bar)
+        chart_columns = st.columns(2)
+
+        with chart_columns[0]:
+            st.markdown('**Average rating by product**')
+            if product_ratings.empty:
+                st.info('Rating data is unavailable.')
+            else:
+                fig_rating = px.bar(product_ratings.sort_values('Over_All_Rating'), x='Over_All_Rating', y='Product Name',
+                                    orientation='h', text='Over_All_Rating', color_discrete_sequence=['#78b7eb'])
+                fig_rating.update_traces(texttemplate='%{text:.1f}', textposition='outside', cliponaxis=False)
+                fig_rating.update_xaxes(range=[0, 5], title=None, gridcolor='#2a303b')
+                fig_rating.update_yaxes(title=None, gridcolor='#2a303b')
+                fig_rating.update_layout(height=max(300, 100 + len(product_ratings) * 58), margin=dict(l=0, r=35, t=15, b=10),
+                                         paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font_color='#d7dde7')
+                st.plotly_chart(fig_rating, use_container_width=True, config={'displayModeBar': False})
+
+        with chart_columns[1]:
+            st.markdown('**Average price by product**')
+            if avg_prices.empty:
+                st.info('Price data is unavailable.')
+            else:
+                fig_price = px.bar(avg_prices.sort_values('Price'), x='Price', y='Product Name', orientation='h',
+                                   text='Price', color_discrete_sequence=['#e9a66f'])
+                fig_price.update_traces(texttemplate='₹%{text:,.0f}', textposition='outside', cliponaxis=False)
+                fig_price.update_xaxes(title=None, tickprefix='₹', gridcolor='#2a303b')
+                fig_price.update_yaxes(title=None, gridcolor='#2a303b')
+                fig_price.update_layout(height=max(300, 100 + len(avg_prices) * 58), margin=dict(l=0, r=55, t=15, b=10),
+                                        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', font_color='#d7dde7')
+                st.plotly_chart(fig_price, use_container_width=True, config={'displayModeBar': False})
 
         # Show the three highest-scoring distinct products.
+        st.markdown('<div class="section-label">Recommended products</div>', unsafe_allow_html=True)
         self.display_recommendations(top_n=3)
 
     def display_product_sections(self):
-        st.header('Product Sections')
+        st.markdown('<div class="section-label">Review detail</div>', unsafe_allow_html=True)
 
-        product_names = self.data['Product Name'].unique()
-        columns = st.columns(len(product_names))
+        product_names = self.data['Product Name'].dropna().unique()
+        tabs = st.tabs([str(name)[:32] for name in product_names])
 
         for i, product_name in enumerate(product_names):
             product_data = self.data[self.data['Product Name'] == product_name]
 
-            with columns[i]:
-                st.subheader(f'{product_name}')
+            with tabs[i]:
+                st.caption(f'{len(product_data):,} reviews collected')
 
                 # Display price in text or markdown with emojis
                 avg_price = product_data['Price'].mean()
-                st.markdown(f"💰 Average Price: ₹{avg_price:.2f}")
-
-                # Display average rating
                 avg_rating = product_data['Over_All_Rating'].mean()
-                st.markdown(f"⭐ Average Rating: {avg_rating:.2f}")
+                detail_columns = st.columns(2)
+                detail_columns[0].metric('Average price', f'₹{avg_price:,.0f}' if pd.notna(avg_price) else 'N/A')
+                detail_columns[1].metric('Average rating', f'{avg_rating:.1f} / 5' if pd.notna(avg_rating) else 'N/A')
+
+                product_image = None
+                if 'Product Image' in product_data.columns:
+                    image_values = product_data['Product Image'].dropna().astype(str)
+                    product_image = next((value for value in image_values if value.startswith('http')), None)
+                if product_image:
+                    st.image(product_image, width=260)
+                else:
+                    st.caption('Product image is unavailable for this collection.')
 
                 # Provide buy link (first available product link)
                 product_link = None
@@ -101,28 +134,31 @@ class DashboardGenerator:
                 if product_link:
                     if isinstance(product_link, str) and product_link.startswith('/'):
                         product_link = 'https://www.myntra.com' + product_link
-                    st.markdown(f"[Buy on Myntra]({product_link})")
+                    st.link_button('View product on Myntra', product_link)
 
                 # Display top positive comments with great ratings
                 positive_reviews = product_data[product_data['Rating'] >= 4.5].nlargest(5, 'Rating')
-                st.subheader('Positive Reviews')
-                for index, row in positive_reviews.iterrows():
-                    st.markdown(f"✨ Rating: {row['Rating']} - {row['Comment']}")
-
-                # Display top negative comments with worst ratings
                 negative_reviews = product_data[product_data['Rating'] <= 2].nsmallest(5, 'Rating')
-                st.subheader('Negative Reviews')
-                for index, row in negative_reviews.iterrows():
-                    st.markdown(f"💢 Rating: {row['Rating']} - {row['Comment']}")
+                review_columns = st.columns(2)
+                with review_columns[0]:
+                    st.markdown('**What customers liked**')
+                    if positive_reviews.empty:
+                        st.caption('No highly rated comments available.')
+                    for _, row in positive_reviews.iterrows():
+                        st.info(f"**{row['Rating']:.1f} / 5**  {row['Comment']}")
+                with review_columns[1]:
+                    st.markdown('**What customers disliked**')
+                    if negative_reviews.empty:
+                        st.caption('No low-rated comments available.')
+                    for _, row in negative_reviews.iterrows():
+                        st.warning(f"**{row['Rating']:.1f} / 5**  {row['Comment']}")
 
                 # Display rating counts in different categories
-                st.subheader('Rating Counts')
+                st.markdown('**Rating distribution**')
                 rating_counts = product_data['Rating'].value_counts().sort_index(ascending=False)
-                for rating, count in rating_counts.items():
-                    st.write(f"🔹 Rating {rating} count: {count}")
+                st.dataframe(rating_counts.rename('Reviews').rename_axis('Rating'), use_container_width=True)
 
     def display_recommendations(self, top_n:int=5):
-        st.header('Recommended Products')
         # Prefer grouping by Product Link if available to ensure unique products
         df = self.data.copy()
         if 'Product Image' not in df.columns:
@@ -193,7 +229,7 @@ class DashboardGenerator:
             st.info('No products were available for recommendations.')
             return
 
-        cols = st.columns(len(agg)) if len(agg) > 0 else []
+        cols = st.columns(min(len(agg), 3)) if len(agg) > 0 else []
         for idx, row in agg.reset_index(drop=True).iterrows():
             if idx >= len(cols):
                 break
@@ -203,18 +239,18 @@ class DashboardGenerator:
             img = row['product_image']
 
             # normalize link
-            if link and isinstance(link, str) and link.startswith('/'):
-                link = 'https://www.myntra.com' + link
+            if link and isinstance(link, str) and not link.startswith('http'):
+                link = 'https://www.myntra.com/' + link.lstrip('/')
 
             with col:
-                st.subheader(product_name)
+                st.markdown(f'**{product_name}**')
                 if img:
                     try:
-                        st.image(img, width=200)
+                        st.image(img, use_container_width=True)
                     except Exception:
                         pass
-                st.markdown(f"⭐ {row['avg_rating']:.2f} — {int(row['count_reviews'])} reviews")
+                st.caption(f"{row['avg_rating']:.1f} / 5  |  {int(row['count_reviews']):,} reviews")
                 if not np.isnan(row['avg_price']):
-                    st.markdown(f"💰 ₹{row['avg_price']:.2f}")
+                    st.markdown(f"**₹{row['avg_price']:,.0f}** average price")
                 if link:
-                    st.markdown(f"[Buy on Myntra]({link})")
+                    st.link_button('View on Myntra', link)
