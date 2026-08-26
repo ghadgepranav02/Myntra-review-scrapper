@@ -1,5 +1,4 @@
 bs4==0.0.1
-database-connect==0.1.66
 plotly==5.18.0
 pymongo==4.17.0
 python-dotenv==1.0.1

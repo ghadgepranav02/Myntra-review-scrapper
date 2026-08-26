@@ -1,5 +1,6 @@
 from src.cloud_io import MongoIO
 from src.scrapper.scrape import ScrapeReviews
+from src.constants import MONGO_DATABASE_NAME
 from pymongo import MongoClient
 import os
 
@@ -12,8 +13,8 @@ then update all documents in the collection to include those fields.
 def backfill_all():
     io = MongoIO()
     collections = io.list_collections()
-    client = MongoClient(os.getenv('MONGO_DB_URL'))
-    db = client[io.mongo_ins.database_name if hasattr(io.mongo_ins, 'database_name') else os.getenv('MONGO_DATABASE_NAME')]
+    client = MongoClient(io.mongo_db_url)
+    db = client[MONGO_DATABASE_NAME]
 
     for coll in collections:
         print('Backfilling', coll)

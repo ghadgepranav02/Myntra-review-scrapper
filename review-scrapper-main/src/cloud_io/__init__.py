@@ -1,5 +1,4 @@
 import pandas as pd
-from database_connect import mongo_operation as mongo
 import os, sys
 from dotenv import load_dotenv
 from src.constants import *
@@ -20,29 +19,18 @@ class MongoIO:
     mongo_ins = None
 
     def __init__(self):
-        if MongoIO.mongo_ins is None:
-            mongo_db_url = os.getenv(MONGODB_URL_KEY)
-            if mongo_db_url is None:
-                raise Exception(f"Environment key: {MONGODB_URL_KEY} is not set.")
-            MongoIO.mongo_ins = mongo(client_url=mongo_db_url,
-                                      database_name=MONGO_DATABASE_NAME)
-        self.mongo_ins = MongoIO.mongo_ins
+        self.mongo_ins = None
+        self.mongo_db_url = os.getenv(MONGODB_URL_KEY)
+        if not self.mongo_db_url:
+            raise Exception(f"Environment key: {MONGODB_URL_KEY} is not set.")
 
     def store_reviews(self,
                       product_name: str, reviews: pd.DataFrame):
         try:
             collection_name = product_name.replace(" ", "_")
-            # Prefer using the existing mongo wrapper instance
-            try:
-                if self.mongo_ins is not None and hasattr(self.mongo_ins, 'bulk_insert'):
-                    return self.mongo_ins.bulk_insert(reviews, collection_name)
-            except Exception:
-                # fall through to direct pymongo
-                pass
-
-            # Fallback: use pymongo directly with retries and batch inserts
+            # Use direct PyMongo so wrapper initialization cannot block fallback storage.
             from pymongo import MongoClient, errors
-            mongo_db_url = os.getenv(MONGODB_URL_KEY)
+            mongo_db_url = self.mongo_db_url
             if not mongo_db_url:
                 raise Exception(f"Environment key: {MONGODB_URL_KEY} is not set.")
 

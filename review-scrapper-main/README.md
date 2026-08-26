@@ -43,16 +43,15 @@ source activate ./env
 The project relies on the following dependencies:
 
 - Streamlit: A Python library for creating interactive web applications with ease.
-- MongoDB: A NoSQL database used to store and manage extracted data.
-- database-connect: A package used to simplify the connection to MongoDB.
-
-## Replacing chromedriver.exe with ChromeDriver Binary
-
-The decision to replace `chromedriver.exe` with the `ChromeDriver binary pypi package` was made to provide better compatibility and flexibility across different operating systems. By using the binary, users can easily switch between operating systems without the need to manage different driver versions.
+- PyMongo: The official Python driver used to connect to MongoDB.
+- Selenium: Used to load Myntra pages and collect dynamically loaded reviews.
+- BeautifulSoup: Used to parse the loaded HTML.
+- Pandas: Used to process review data and CSV files.
+- Plotly: Used to render interactive charts.
 
 ## MongoDB Connection
 
-The project utilizes MongoDB as the backend database for storing scraped data. The `database-connect` package is employed to streamline the connection process, making it easier for developers to interact with MongoDB in their applications.
+The project utilizes MongoDB as the backend database for storing scraped data. PyMongo is used to connect directly to MongoDB, while local CSV files provide a fallback when the database or network is unavailable.
 
 Feel free to explore the codebase and customize the scraper to suit your specific requirements. If you encounter any issues or have suggestions for improvement, please open an issue on the GitHub repository.
 
